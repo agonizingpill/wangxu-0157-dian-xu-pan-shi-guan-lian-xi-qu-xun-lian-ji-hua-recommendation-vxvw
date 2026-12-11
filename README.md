@@ -21,14 +21,19 @@ API 默认监听 `127.0.0.1:19916`。本地 CLI 操作通过 `python3 -m app com
 - **训练者难度目标**。难度目标可调整，超过目标窗的路线不参与候选。写入 `enroll`，查询 `list-members`，操作 `revise-goals`, `matches-goals`。
 - **练习完成回执**。以训练者路线日期去重，只读取过去七日已完成动作。写入 `log-practice`，查询 `list-practice`，操作 `recent-completed`。
 - **练习轮换计划**。按近期完成动作计数逐次重排，支持偏好优先或动作覆盖优先。写入 `request-plan`，查询 `list-session`，操作 `recommend-practice`。
+- **训练者卡片合档**。凭本人核准的两个卡号把正卡与副卡合为一档，一次续卡沿用一张卡的难度范围。写入 `merge-cards`，查询 `list-merges`，操作 `preview-merge`, `history-merges`。详见 [合档说明](docs/merging.md)。
 
 ## CLI 示例
 
 ```sh
 python3 -m app seed
 python3 -m app call recommend-practice --role viewer --body '{"record_id": "s1"}'
+python3 -m app call preview-merge --role viewer --body '{"primary_id": "m1", "secondary_id": "m2"}'
+python3 -m app call merge-cards --role operator --body '{"primary_id": "m1", "secondary_id": "m2", "retain": "secondary"}'
 python3 -m app call set-zone-status --role admin --body '{"record_id": "z1", "expected": 1, "status": "closed"}'
 python3 -m app call recommend-practice --role viewer --body '{"record_id": "s1"}'
+python3 -m app call preview-merge --role viewer --body '{"primary_id": "m1", "secondary_id": "m2"}'
+python3 -m app call merge-cards --role operator --body '{"primary_id": "m1", "secondary_id": "m2", "retain": "secondary"}'
 ```
 
 示例记录和验证命令在 `fixtures/`、`tests/`。授权边界和动作返回的记录版次均可从 HTTP 响应核查。

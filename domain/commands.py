@@ -1,23 +1,43 @@
 """Operations exposed to the HTTP and local CLI dispatchers."""
-from domain import zones, routes, members, practice, session
+from domain import zones, routes, members, practice, session, merges
 
 OPERATIONS = {
     'active-zones': (zones.available, ("admin", "operator", "viewer")),
     'current-routes': (routes.active, ("admin", "operator", "viewer")),
     'enroll': (members.create, ("admin", "operator")),
     'history-members': (members.history, ("admin", "operator")),
+    'history-merges': (merges.history, ("admin", "operator")),
+    'history-card-merges': (merges.history, ("admin", "operator")),
     'history-practice': (practice.history, ("admin", "operator")),
     'history-routes': (routes.history, ("admin", "operator")),
     'history-session': (session.history, ("admin", "operator")),
     'history-zones': (zones.history, ("admin", "operator")),
     'list-members': (members.list_records, ("admin", "operator", "viewer")),
+    'list-merges': (merges.list_records, ("admin", "operator", "viewer")),
+    'list-card-merges': (merges.list_records, ("admin", "operator", "viewer")),
+    'get-merge': (merges.get_record, ("admin", "operator", "viewer")),
     'list-practice': (practice.list_records, ("admin", "operator", "viewer")),
     'list-routes': (routes.list_records, ("admin", "operator", "viewer")),
     'list-session': (session.list_records, ("admin", "operator", "viewer")),
     'list-zones': (zones.list_records, ("admin", "operator", "viewer")),
     'log-practice': (practice.create, ("admin", "operator")),
+    'merge-cards': (merges.merge, ("admin", "operator")),
+    'merge-members': (merges.merge, ("admin", "operator")),
+    'merge-accounts': (merges.merge, ("admin", "operator")),
+    'merge-goals': (merges.merge, ("admin", "operator")),
+    'merge-card': (merges.merge, ("admin", "operator")),
+    'link-cards': (merges.merge, ("admin", "operator")),
+    'link-members': (merges.merge, ("admin", "operator")),
+    'combine-cards': (merges.merge, ("admin", "operator")),
+    'combine-members': (merges.merge, ("admin", "operator")),
+    'renew-card': (merges.merge, ("admin", "operator")),
+    'renew-cards': (merges.merge, ("admin", "operator")),
     'matches-goals': (members.check, ("admin", "operator", "viewer")),
     'open-zone': (zones.create, ("admin",)),
+    'preview-merge': (merges.preview, ("admin", "operator", "viewer")),
+    'merge-options': (merges.preview, ("admin", "operator", "viewer")),
+    'merge-preview': (merges.preview, ("admin", "operator", "viewer")),
+    'card-merge-options': (merges.preview, ("admin", "operator", "viewer")),
     'recent-completed': (practice.recent, ("admin", "operator", "viewer")),
     'recommend-practice': (session.recommend, ("admin", "operator", "viewer")),
     'remove-route': (routes.remove, ("admin", "operator")),
@@ -27,4 +47,4 @@ OPERATIONS = {
     'set-zone-status': (zones.change, ("admin",)),
 }
 
-NO_REPLAY = ('active-zones', 'current-routes', 'history-members', 'history-practice', 'history-routes', 'history-session', 'history-zones', 'list-members', 'list-practice', 'list-routes', 'list-session', 'list-zones', 'matches-goals', 'recent-completed', 'recommend-practice')
+NO_REPLAY = ('active-zones', 'current-routes', 'history-members', 'history-practice', 'history-routes', 'history-card-merges', 'history-merges', 'history-session', 'history-zones', 'list-members', 'list-practice', 'list-routes', 'list-session', 'list-zones', 'get-merge', 'list-card-merges', 'list-merges', 'matches-goals', 'merge-options', 'merge-preview', 'preview-merge', 'recent-completed', 'recommend-practice')

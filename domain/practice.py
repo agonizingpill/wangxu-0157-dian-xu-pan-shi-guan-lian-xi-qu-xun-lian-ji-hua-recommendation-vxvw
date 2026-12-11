@@ -1,6 +1,7 @@
 """练习完成回执."""
 import json
 
+from domain import accounts
 from runtime.errors import BusinessError
 
 
@@ -27,7 +28,13 @@ def list_records(conn, body, role):
     if 'member_id' in body:
         if type(criterion) is not str:
             raise BusinessError("member_id has an invalid value for its filter", 400, code="input")
-        rows = conn.execute('SELECT * FROM practice WHERE "member_id"=? AND record_id>? ORDER BY record_id LIMIT ?', (criterion, after, limit + 1)).fetchall()
+        cards = accounts.cards(conn, criterion)
+        marks = ','.join('?' * len(cards))
+        rows = conn.execute(
+            f'SELECT * FROM practice WHERE "member_id" IN ({marks}) AND record_id>? '
+            'ORDER BY record_id LIMIT ?',
+            (*cards, after, limit + 1),
+        ).fetchall()
     else:
         rows = conn.execute(
             "SELECT * FROM practice WHERE record_id>? ORDER BY record_id LIMIT ?",
@@ -96,11 +103,17 @@ from domain import members,routes,zones
 
 def validate(conn,value):
     member=members.get(conn,value['member_id']); route=routes.get(conn,value['route_id'])
+    window=accounts.window(conn,member['record_id']) or member
     if route['status']!='ready' or zones.get(conn,route['zone_id'])['status']!='open':
         raise BusinessError('Inactive route cannot log a current session',422,code='inactive')
-    if not member['min_grade']<=route['grade']<=member['max_grade']:
+    if not window['min_grade']<=route['grade']<=window['max_grade']:
         raise BusinessError('Practice outside enrolled goal window',422,code='grade')
-    if conn.execute('SELECT 1 FROM practice WHERE member_id=? AND route_id=? AND day=?',(value['member_id'],value['route_id'],value['day'])).fetchone():
+    cards=accounts.cards(conn,member['record_id'])
+    marks=','.join('?'*len(cards))
+    if conn.execute(
+        f'SELECT 1 FROM practice WHERE member_id IN ({marks}) AND route_id=? AND day=?',
+        (*cards,value['route_id'],value['day']),
+    ).fetchone():
         raise BusinessError('One result per route and member per day',code='day_duplicate')
 
 def recent(conn,body,role):
@@ -108,5 +121,14 @@ def recent(conn,body,role):
     day=body.get('day')
     if type(day) is not int or day<1:
         raise BusinessError('Invalid day',400,code='input')
-    rows=conn.execute("SELECT p.route_id,r.move,p.day FROM practice p JOIN routes r ON r.record_id=p.route_id WHERE p.member_id=? AND p.outcome='completed' AND p.day BETWEEN ? AND ? ORDER BY p.day DESC,p.route_id",(member['record_id'],max(1,day-7),day))
-    return {'completed':[dict(row) for row in rows]}
+    cards=accounts.cards(conn,member['record_id'])
+    marks=','.join('?'*len(cards))
+    rows=conn.execute(
+        "SELECT p.route_id,r.move,p.day,MIN(p.member_id) AS member_id "
+        "FROM practice p JOIN routes r ON r.record_id=p.route_id "
+        f"WHERE p.member_id IN ({marks}) AND p.outcome='completed' AND p.day BETWEEN ? AND ? "
+        "GROUP BY p.route_id,p.day ORDER BY p.day DESC,p.route_id",
+        (*cards,max(1,day-7),day),
+    )
+    return {'account_id':accounts.primary_id(conn,member['record_id']),
+            'cards':cards,'completed':[dict(row) for row in rows]}

@@ -1,6 +1,7 @@
 """训练者难度目标."""
 import json
 
+from domain import accounts
 from runtime.errors import BusinessError
 
 
@@ -13,7 +14,22 @@ def get(conn, record_id):
     ).fetchone()
     if row is None:
         raise BusinessError("Unknown 训练者难度目标", 404, code="not_found")
-    return dict(row)
+    return describe(conn, dict(row))
+
+
+def describe(conn, value):
+    """Add the merged account a card belongs to, if any."""
+    merge = accounts.merge_record(conn, value['record_id'])
+    value['account_id'] = merge['primary_id'] if merge else value['record_id']
+    value['merged'] = merge is not None
+    if merge:
+        value['merged_with'] = (merge['secondary_id']
+                                if merge['primary_id'] == value['record_id']
+                                else merge['primary_id'])
+    else:
+        value['merged_with'] = None
+    value['cards'] = accounts.cards(conn, value['record_id'])
+    return value
 
 
 def list_records(conn, body, role):
@@ -33,7 +49,7 @@ def list_records(conn, body, role):
             "SELECT * FROM members WHERE record_id>? ORDER BY record_id LIMIT ?",
             (after, limit + 1),
         ).fetchall()
-    return {"items": [dict(row) for row in rows[:limit]],
+    return {"items": [describe(conn, dict(row)) for row in rows[:limit]],
             "next": rows[limit - 1]["record_id"] if len(rows) > limit else None}
 
 
@@ -81,7 +97,7 @@ def create(conn, body, role):
     if previous:
         if any(previous[key] != value for key, value in values.items()):
             raise BusinessError("Record ID already identifies different data", code="duplicate")
-        return dict(previous)
+        return describe(conn, dict(previous))
     validate(conn, values)
     conn.execute(
         'INSERT INTO members ("record_id", "nickname", "min_grade", "max_grade", "preferred") VALUES (?, ?, ?, ?, ?)',
@@ -102,7 +118,18 @@ def revise(conn,body,role):
     if type(low) is not int or type(high) is not int or not 1<=low<=high<=8:
         raise BusinessError('Grades must be ascending integers',400,code='input')
     validate(conn,{**row,'min_grade':low,'max_grade':high})
-    conn.execute('UPDATE members SET min_grade=?,max_grade=?,revision=revision+1 WHERE record_id=?',(low,high,row['record_id']))
+    # A merged account carries one window: revise every card in the account.
+    cards=accounts.cards(conn,row['record_id'])
+    marks=','.join('?'*len(cards))
+    conn.execute(
+        f'UPDATE members SET min_grade=?,max_grade=?,revision=revision+1 WHERE record_id IN ({marks})',
+        (low,high,*cards),
+    )
+    conn.execute(
+        'UPDATE member_merges SET min_grade=?,max_grade=?,revision=revision+1 '
+        'WHERE primary_id=? OR secondary_id=?',
+        (low,high,row['record_id'],row['record_id']),
+    )
     return get(conn,row['record_id'])
 
 def check(conn,body,role):
@@ -110,4 +137,8 @@ def check(conn,body,role):
     grade=body.get('grade')
     if type(grade) is not int:
         raise BusinessError('Grade must be integer',400,code='input')
-    return {'matches':row['min_grade']<=grade<=row['max_grade'],'revision':row['revision']}
+    window=accounts.window(conn,row['record_id']) or row
+    return {'matches':window['min_grade']<=grade<=window['max_grade'],
+            'revision':accounts.revision(conn,row['record_id']),
+            'min_grade':window['min_grade'],'max_grade':window['max_grade']}
+

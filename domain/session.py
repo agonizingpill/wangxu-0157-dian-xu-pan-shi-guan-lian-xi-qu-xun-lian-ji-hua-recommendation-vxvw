@@ -91,20 +91,23 @@ def create(conn, body, role):
 
 
 from collections import Counter
-from domain import members,routes,practice
+from domain import accounts,members,routes,practice
 
 def validate(conn,value):
     members.get(conn,value['member_id'])
-    if conn.execute('SELECT 1 FROM sessions WHERE member_id=? AND day=?',(value['member_id'],value['day'])).fetchone():
+    cards=accounts.cards(conn,value['member_id'])
+    marks=','.join('?'*len(cards))
+    if conn.execute(f'SELECT 1 FROM sessions WHERE member_id IN ({marks}) AND day=?',(*cards,value['day'])).fetchone():
         raise BusinessError('A plan already exists for this day',code='day_plan')
 
 def recommend(conn,body,role):
     plan=get(conn,body.get('record_id'))
     member=members.get(conn,plan['member_id'])
     history=practice.recent(conn,{'member_id':member['record_id'],'day':plan['day']},role)['completed']
+    window=accounts.window(conn,member['record_id']) or member
     previous={row['route_id'] for row in history}
     repetition=Counter(row['move'] for row in history)
-    remaining=[row for row in routes.active(conn,{},role)['routes'] if member['min_grade']<=row['grade']<=member['max_grade']]
+    remaining=[row for row in routes.active(conn,{},role)['routes'] if window['min_grade']<=row['grade']<=window['max_grade']]
     selected=[]
     while remaining and len(selected)<plan['limit_count']:
         def priority(row):
@@ -114,4 +117,4 @@ def recommend(conn,body,role):
         best=min(remaining,key=priority)
         remaining.remove(best); repetition[best['move']]+=1
         selected.append({'route':best['record_id'],'move':best['move'],'grade':best['grade'],'zone_revision':best['zone_revision']})
-    return {'member_revision':member['revision'],'candidates':selected,'unfilled':plan['limit_count']-len(selected)}
+    return {'member_revision':member['revision'],'min_grade':window['min_grade'],'max_grade':window['max_grade'],'candidates':selected,'unfilled':plan['limit_count']-len(selected)}
